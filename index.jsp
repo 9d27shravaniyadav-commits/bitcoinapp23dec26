@@ -1,6 +1,8 @@
+
 <%@ page import="java.net.*" %>
 <%@ page import="java.net.http.*" %>
 <%@ page import="org.json.*" %>
+<%@ page import="java.time.Duration" %>
 
 <html>
 	<head>
@@ -17,6 +19,7 @@
 	</head>
 	<body>
 		<h1>Bitcoin App</h1>
+
 		<form method="POST">
 			<input type="number"
 				step="any"
@@ -44,6 +47,7 @@
 				name="btn"
 			/>
 		</form>
+
 		<%
 			if(request.getParameter("btn") != null)
 			{
@@ -52,35 +56,78 @@
 					double coins = Double.parseDouble(request.getParameter("coins"));
 					String currency = request.getParameter("currency");
 
-					String apiUrl = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=" + currency;
+					if(coins <= 0)
+					{
+						out.println("Enter a valid number of coins");
+					}
+					else
+					{
+						String apiUrl = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=" + currency;
 
-					HttpClient client = HttpClient.newHttpClient();
-					HttpRequest req = HttpRequest.newBuilder()
-								.uri(URI.create(apiUrl))
-								.GET()
-								.build();
+						HttpClient client = HttpClient.newBuilder()
+							.connectTimeout(Duration.ofSeconds(15))
+							.build();
 
-					HttpResponse<String> res = client.send(req, HttpResponse.BodyHandlers.ofString());
+						HttpRequest req = HttpRequest.newBuilder()
+							.uri(URI.create(apiUrl))
+							.timeout(Duration.ofSeconds(20))
+							.header("Accept", "application/json")
+							.header("User-Agent", "BitcoinApp/1.0")
+							.GET()
+							.build();
 
-					String jsonData = res.body();
+						HttpResponse<String> res = client.send(
+							req,
+							HttpResponse.BodyHandlers.ofString()
+						);
 
-					JSONObject jo = new JSONObject(jsonData);
-					JSONObject bitcoin = jo.getJSONObject("bitcoin");
-					double RATE = bitcoin.getDouble(currency);
+						int status = res.statusCode();
+						String jsonData = res.body();
 
-					double famt = coins * RATE;
+						if(status == 200)
+						{
+							JSONObject jo = new JSONObject(jsonData);
 
-					String msg = coins + " Bitcoin = " + String.format("%.2f", famt) + " " + currency.toUpperCase();
+							if(jo.has("bitcoin") && jo.get("bitcoin") instanceof JSONObject)
+							{
+								JSONObject bitcoin = jo.getJSONObject("bitcoin");
 
-					out.println(msg);
+								if(bitcoin.has(currency))
+								{
+									double RATE = bitcoin.getDouble(currency);
+
+									double famt = coins * RATE;
+
+									String msg = coins + " Bitcoin = "
+										+ String.format("%.2f", famt)
+										+ " " + currency.toUpperCase();
+
+									out.println(msg);
+								}
+								else
+								{
+									out.println("Currency rate not found");
+								}
+							}
+							else
+							{
+								out.println("Bitcoin data not found in API response");
+							}
+						}
+						else
+						{
+							out.println("API Error: HTTP " + status);
+							out.println("<br/>Please try again later.");
+						}
+					}
 				}
 				catch(NumberFormatException e)
 				{
-					out.println("coins shud be in numbers only");
+					out.println("Coins should be in numbers only");
 				}
 				catch(Exception e)
 				{
-					out.println("issue " + e);
+					out.println("Issue: " + e.getMessage());
 				}
 			}
 		%>
